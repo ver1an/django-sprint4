@@ -74,6 +74,3 @@ admin.site.unregister(Group)
 
 # Можно лучше:
 # Можно написать полноценные классы ModelAdmin.
-
-# Надо исправить:
-# Все (Category, Location, Post) модели должны быть зарегистрированы.
