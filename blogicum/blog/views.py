@@ -8,6 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils.timezone import now
 from django.views.generic import CreateView, DeleteView, UpdateView
+from django.db.models import Count
 
 from .forms import CommentForm, PostForm, ProfileEditForm
 from .models import Category, Comment, Post
@@ -18,34 +19,45 @@ User = get_user_model()
 def filtered_select_posts(posts):
     return posts.select_related(
         'author', 'category', 'location'
+    ).annotate(
+        comments_count=Count('comments')
     ).filter(
         is_published=True,
         pub_date__lte=now(),
         category__is_published=True,
-    )
+    ).order_by('-pub_date')
+
+
+def paginate(request, queryset, per_page=10):
+    paginator = Paginator(queryset, per_page)
+    page_number = request.GET.get('page')
+    return paginator.get_page(page_number)
 
 
 def index(request):
     post_list = filtered_select_posts(Post.objects)
-    paginator = Paginator(post_list, 10)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
+    page_obj = paginate(request, post_list)
     return render(request, 'blog/index.html', {'page_obj': page_obj})
 
 
-def post_detail(request, post_id):
+def get_post_or_404(post_id, user):
     post = get_object_or_404(Post, id=post_id)
+    is_author = user == post.author
 
-    if (
+    if not is_author and (
         not post.is_published
         or post.pub_date > now()
         or (post.category and not post.category.is_published)
     ):
-        if request.user != post.author:
-            raise Http404('Пост не найден')
+        raise Http404('Пост не найден')
 
+    return post
+
+
+def post_detail(request, post_id):
+    post = get_post_or_404(post_id, request.user)
     form = CommentForm()
-    comments = post.comments.all()
+    comments = post.comments.all().order_by('created_at')
     context = {
         'post': post,
         'form': form,
@@ -59,9 +71,7 @@ def category_posts(request, category_slug):
         Category, slug=category_slug, is_published=True
     )
     post_list = filtered_select_posts(category.posts)
-    paginator = Paginator(post_list, 10)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
+    page_obj = paginate(request, post_list)
     return render(request, 'blog/category.html', {
         'page_obj': page_obj,
         'category': category
@@ -76,10 +86,12 @@ class RegistrationView(CreateView):
 
 def profile(request, username):
     profile_user = get_object_or_404(User, username=username)
-    post_list = profile_user.posts.all()
-    paginator = Paginator(post_list, 10)
-    page_number = request.GET.get('page')
-    page_obj = paginator.get_page(page_number)
+    post_list = profile_user.posts.select_related(
+        'author', 'category', 'location'
+    ).annotate(
+        comments_count=Count('comments')
+    ).order_by('-pub_date')
+    page_obj = paginate(request, post_list)
 
     context = {
         'profile': profile_user,

@@ -14,7 +14,7 @@
     <a href="{% url 'blog:post_detail' post.id %}" class="card-link">Читать полный текст</a>
     <p class="card-text mt-2">
       <small class="text-muted">
-        Комментариев: ({{ post.comments.count }})
+        Комментарии ({{ post.comments_count }})
       </small>
     </p>
   </div>
